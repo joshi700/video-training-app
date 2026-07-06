@@ -1,0 +1,173 @@
+// Postgres (Neon) in both dev and production — set DATABASE_URL in .env.
+// The String status/type fields can become native enums later (see ARCHITECTURE.md).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Users & auth ----------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  role         String   @default("LEARNER") // LEARNER | ADMIN
+  createdAt    DateTime @default(now())
+
+  sessions     Session[]
+  enrollments  Enrollment[]
+  progress     LessonProgress[]
+  attempts     QuizAttempt[]
+  certificates Certificate[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// ---------- Content ----------
+
+model Course {
+  id          String @id @default(cuid())
+  slug        String @unique
+  title       String
+  description String
+  priceInr    Int    @default(0) // paise; 0 = free
+  status      String @default("DRAFT") // DRAFT | PUBLISHED | ARCHIVED
+
+  modules     Module[]
+  enrollments Enrollment[]
+  certificates Certificate[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Module {
+  id        String   @id @default(cuid())
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title     String
+  sortOrder Int
+  lessons   Lesson[]
+
+  @@unique([courseId, sortOrder])
+}
+
+model Lesson {
+  id            String  @id @default(cuid())
+  moduleId      String
+  module        Module  @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  title         String
+  type          String // VIDEO | ARTICLE | QUIZ
+  sortOrder     Int
+  isFreePreview Boolean @default(false)
+
+  // VIDEO — videoUrl is used in dev; mux fields take over in production
+  videoUrl      String?
+  muxAssetId    String?
+  muxPlaybackId String?
+  durationSec   Int?
+  transcript    String?
+
+  // ARTICLE
+  body          String?
+
+  quiz     Quiz?
+  progress LessonProgress[]
+
+  @@unique([moduleId, sortOrder])
+}
+
+model Quiz {
+  id          String @id @default(cuid())
+  lessonId    String @unique
+  lesson      Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  passPct     Int    @default(80)
+  maxAttempts Int? // null = unlimited retries
+
+  questions Question[]
+  attempts  QuizAttempt[]
+}
+
+model Question {
+  id        String   @id @default(cuid())
+  quizId    String
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  prompt    String
+  sortOrder Int
+  options   Option[]
+}
+
+model Option {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+  isCorrect  Boolean  @default(false)
+  feedback   String?
+}
+
+// ---------- Enrollment & progress ----------
+
+model Enrollment {
+  id          String    @id @default(cuid())
+  userId      String
+  courseId    String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course      Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  source      String    @default("FREE") // PURCHASE | ADMIN_GRANT | FREE
+  expiresAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([userId, courseId])
+}
+
+model LessonProgress {
+  id             String    @id @default(cuid())
+  userId         String
+  lessonId       String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson         Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  status         String    @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | COMPLETED
+  resumePosition Int       @default(0) // seconds
+  completedAt    DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([userId, lessonId])
+}
+
+model QuizAttempt {
+  id        String   @id @default(cuid())
+  userId    String
+  quizId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  scorePct  Int
+  passed    Boolean
+  answers   String // JSON: [{questionId, optionId}]
+  createdAt DateTime @default(now())
+}
+
+model Certificate {
+  id       String   @id @default(cuid())
+  userId   String
+  courseId String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course   Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  serial   String   @unique
+  issuedAt DateTime @default(now())
+
+  @@unique([userId, courseId])
+}

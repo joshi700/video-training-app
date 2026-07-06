@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TrainHub — Training Platform (Phase 1)
 
-## Getting Started
+A paid-course training platform with a Cornerstone-style player: video lessons with transcripts, sequential gating, inline assessments with instant feedback, resume-where-you-left-off, and certificates on completion.
 
-First, run the development server:
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design, data model, and phased build plan.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npx prisma db push     # creates prisma/dev.db (SQLite)
+npx prisma db seed     # demo course + users
+npm run dev            # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+**Demo accounts** (password `password123`):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `learner@example.com` — enrolled in the demo course
+- `admin@example.com` — admin role (admin UI lands in Phase 4)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## What's implemented (Phase 1)
 
-## Learn More
+- Email/password auth with DB-backed sessions
+- Catalog → course detail → enroll (free demo enrollment; Razorpay replaces this in Phase 2)
+- Course player: video / article / quiz lessons, module sidebar, transcript panel
+- Sequential gating — lessons unlock in order, enforced server-side
+- Video progress saved every ~8s; lesson completes at 95% watched
+- Quiz engine with per-option instant feedback (answers never leave the server), pass thresholds, retries
+- Course completion → certificate with a verifiable serial, shown on the dashboard
 
-To learn more about Next.js, take a look at the following resources:
+## Using your own videos
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Drop files into `public/videos/` and set each lesson's `videoUrl` (e.g. `/videos/my-lesson.mp4`) — see `prisma/seed.ts`. In production, upload to Mux instead and use `muxPlaybackId` with signed playback (Phase 2/4 wiring).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Roadmap
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Phase 2** — Razorpay checkout, webhook-driven enrollments, GST invoices
+- **Phase 3** — PDF certificates + public verification page
+- **Phase 4** — Admin course builder, direct-to-Mux uploads, learner reports
